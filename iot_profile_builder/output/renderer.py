@@ -4,18 +4,31 @@ from __future__ import annotations
 
 import json
 import logging
+from base64 import b64encode
+from copy import deepcopy
+from datetime import datetime
+from hashlib import sha256
+from math import isfinite
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import plotly.graph_objects as go  # type: ignore[import-untyped]
 from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader
+from plotly.offline import get_plotlyjs  # type: ignore[import-untyped]
 
 from ..models import (
+    ComplexityLevel,
     DBusAnalysis,
+    DBusInterface,
     EngineeringProfile,
     ESPHomeAnalysis,
+    ESPHomeComponent,
+    FocusArea,
     RepositoryMetrics,
+    SkillAssessment,
 )
+from .profile_behavior import PROFILE_SCRIPT
+from .profile_page import PROFILE_HTML
 
 logger = logging.getLogger(__name__)
 
@@ -54,11 +67,12 @@ class ProfileRenderer:
             "{{ profile.narrative_summary }}\n\n"
             "---\n\n"
             "## 📊 Repository Overview\n\n"
-            "- **Total Repositories Analyzed**: {{ profile.total_repos_analyzed }}\n"
+            "- **Public repositories scanned**: {{ profile.total_repos_analyzed }}\n"
             "- **IoT-Related Repositories**: {{ profile.iot_repos_count }}\n"
             "- **ESPHome Configurations**: {{ profile.esphome_analyses|length }}\n"
-            "- **D-Bus Services**: {{ profile.dbus_analyses|length }}\n\n"
+            "- **D-Bus analysis records**: {{ profile.dbus_analyses|length }}\n\n"
             "### Complexity Distribution\n\n"
+            "Analysis records from IoT repositories, ESPHome configurations and D-Bus analyses.\n\n"
             "{% for level, count in profile.complexity_distribution.items() %}\n"
             "- **{{ level.value.capitalize() }}**: {{ count }}\n"
             "{% endfor %}\n\n"
@@ -66,7 +80,6 @@ class ProfileRenderer:
             "## 🎯 Focus Areas\n\n"
             "{% for area, score in profile.focus_areas.items() %}\n"
             "### {{ area.value.replace('_', ' ').title() }}: {{ \"%.1f\"|format(score * 100) }}%\n\n"
-            "![{{ area.value }}]({{ area.value }}_chart.png)\n"
             "{% endfor %}\n\n"
             "---\n\n"
             "## 🛠️ Skills Assessment\n\n"
@@ -141,234 +154,7 @@ class ProfileRenderer:
         )
 
     def _default_html_template(self) -> str:
-        return "".join(
-            [
-                "<!DOCTYPE html>\n",
-                '<html lang="en">\n',
-                "<head>\n",
-                '    <meta charset="UTF-8">\n',
-                '    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n',
-                "    <title>IoT Engineering Profile: {{ profile.username }}</title>\n",
-                '    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>\n',
-                "    <style>\n",
-                "        * { box-sizing: border-box; margin: 0; padding: 0; }\n",
-                "        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', ",
-                "Roboto, sans-serif; line-height: 1.6; color: #1a1a2e; background: #f8f9fa; }\n",
-                "        .container { max-width: 1000px; margin: 0 auto; padding: 2rem; }\n",
-                "        header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); ",
-                "color: white; padding: 3rem 2rem; border-radius: 16px; margin-bottom: 2rem; ",
-                "text-align: center; }\n",
-                "        header h1 { font-size: 2.5rem; margin-bottom: 0.5rem; }\n",
-                "        header p { opacity: 0.9; }\n",
-                "        section { background: white; border-radius: 12px; padding: 2rem; ",
-                "margin-bottom: 2rem; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }\n",
-                "        h2 { color: #667eea; margin-bottom: 1rem; padding-bottom: 0.5rem; ",
-                "border-bottom: 2px solid #eef; }\n",
-                "        h3 { color: #333; margin: 1.5rem 0 0.5rem; }\n",
-                "        table { width: 100%; border-collapse: collapse; margin: 1rem 0; }\n",
-                "        th, td { padding: 0.75rem; text-align: left; border-bottom: 1px solid #eee; }\n",
-                "        th { background: #f8f9fa; font-weight: 600; }\n",
-                "        tr:hover { background: #fafbff; }\n",
-                "        .badge { display: inline-block; padding: 0.25rem 0.75rem; ",
-                "border-radius: 9999px; font-size: 0.8rem; font-weight: 500; margin: 0.25rem; }\n",
-                "        .badge-primary { background: #eef; color: #667eea; }\n",
-                "        .badge-success { background: #d4edda; color: #155724; }\n",
-                "        .badge-warning { background: #fff3cd; color: #856404; }\n",
-                "        .badge-danger { background: #f8d7da; color: #721c24; }\n",
-                "        .chart-container { height: 300px; margin: 1rem 0; }\n",
-                "        .repo-card { border: 1px solid #eee; border-radius: 8px; padding: 1rem; ",
-                "margin: 1rem 0; }\n",
-                "        .repo-card h4 { color: #667eea; }\n",
-                "        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, ",
-                "minmax(150px, 1fr)); gap: 1rem; margin: 1rem 0; }\n",
-                "        .stat-card { background: #f8f9fa; padding: 1rem; border-radius: 8px; ",
-                "text-align: center; }\n",
-                "        .stat-value { font-size: 2rem; font-weight: 700; color: #667eea; }\n",
-                "        .stat-label { font-size: 0.9rem; color: #666; }\n",
-                "        .skills-table th:nth-child(3), .skills-table td:nth-child(3) { ",
-                "text-align: center; }\n",
-                "        .skill-bar { height: 6px; background: #eee; border-radius: 3px; ",
-                "overflow: hidden; }\n",
-                "        .skill-bar-fill { height: 100%; background: linear-gradient(90deg, ",
-                "#667eea, #764ba2); border-radius: 3px; }\n",
-                "    </style>\n",
-                "</head>\n",
-                "<body>\n",
-                '    <div class="container">\n',
-                "        <header>\n",
-                "            <h1>IoT Engineering Profile</h1>\n",
-                "            <p>{{ profile.username }} • Generated ",
-                "{{ profile.generated_at.strftime('%B %d, %Y') }}</p>\n",
-                "        </header>\n\n",
-                "        {% if profile.narrative_summary %}\n",
-                "        <section>\n",
-                "            <h2>\u2728 Summary</h2>\n",
-                '            <p style="line-height: 1.7; font-size: 1.05rem;">'
-                "{{ profile.narrative_summary }}</p>\n",
-                "        </section>\n\n",
-                "        {% endif %}\n",
-                "        <section>\n",
-                "            <h2>\U0001f4ca Overview</h2>\n",
-                '            <div class="stats-grid">\n',
-                '                <div class="stat-card">\n',
-                '                    <div class="stat-value">{{ profile.total_repos_analyzed }}</div>\n',
-                '                    <div class="stat-label">Total Analyzed</div>\n',
-                "                </div>\n",
-                '                <div class="stat-card">\n',
-                '                    <div class="stat-value">{{ profile.iot_repos_count }}</div>\n',
-                '                    <div class="stat-label">IoT Repositories</div>\n',
-                "                </div>\n",
-                '                <div class="stat-card">\n',
-                '                    <div class="stat-value">{{ profile.esphome_analyses|length }}</div>\n',
-                '                    <div class="stat-label">ESPHome Configs</div>\n',
-                "                </div>\n",
-                '                <div class="stat-card">\n',
-                '                    <div class="stat-value">{{ profile.dbus_analyses|length }}</div>\n',
-                '                    <div class="stat-label">D-Bus Services</div>\n',
-                "                </div>\n",
-                "            </div>\n",
-                "        </section>\n\n",
-                "        <section>\n",
-                "            <h2>\U0001f3af Focus Areas</h2>\n",
-                '            <div id="focus-chart" class="chart-container"></div>\n',
-                '            <div class="focus-details">\n',
-                "                {% for area, score in profile.focus_areas.items() %}\n",
-                "                <span class=\"badge badge-primary\">{{ area.value.replace('_', ' ').title() }}: ",
-                '{{ "%.0f"|format(score * 100) }}%</span>\n',
-                "                {% endfor %}\n",
-                "            </div>\n",
-                "        </section>\n\n",
-                "        <section>\n",
-                "            <h2>\U0001f4c8 Complexity Distribution</h2>\n",
-                '            <div id="complexity-chart" class="chart-container"></div>\n',
-                "        </section>\n\n",
-                "        <section>\n",
-                "            <h2>\U0001f6e0 Skills Assessment</h2>\n",
-                '            <table class="skills-table">\n',
-                "                <thead>\n",
-                "                    <tr>\n",
-                "                        <th>Skill</th>\n",
-                "                        <th>Category</th>\n",
-                "                        <th>Proficiency</th>\n",
-                "                        <th>Confidence</th>\n",
-                "                        <th>Evidence</th>\n",
-                "                    </tr>\n",
-                "                </thead>\n",
-                "                <tbody>\n",
-                "                    {% for skill in profile.skills|sort(attribute='proficiency', reverse=True) %}\n",
-                "                    <tr>\n",
-                "                        <td><strong>{{ skill.name }}</strong></td>\n",
-                '                        <td><span class="badge badge-primary">{{ skill.category }}</span></td>\n',
-                "                        <td>\n",
-                '                            <div class="skill-bar">\n',
-                '                                <div class="skill-bar-fill" style="width: ',
-                '{{ skill.proficiency * 10 }}%"></div>\n',
-                "                            </div>\n",
-                "                            <small>{{ skill.proficiency }}/10</small>\n",
-                "                        </td>\n",
-                '                        <td>{{ "%.0f"|format(skill.confidence * 100) }}%</td>\n',
-                "                        <td>{{ skill.evidence|join(', ') }}</td>\n",
-                "                    </tr>\n",
-                "                    {% endfor %}\n",
-                "                </tbody>\n",
-                "            </table>\n",
-                "        </section>\n\n",
-                "        <section>\n",
-                "            <h2>\U0001f4aa Key Strengths</h2>\n",
-                "            <ul>\n",
-                "                {% for strength in profile.key_strengths %}\n",
-                "                <li>{{ strength }}</li>\n",
-                "                {% endfor %}\n",
-                "            </ul>\n",
-                "        </section>\n\n",
-                "        <section>\n",
-                "            <h2>\U0001f4c8 Growth Areas</h2>\n",
-                "            <ul>\n",
-                "                {% for area in profile.growth_areas %}\n",
-                "                <li>{{ area }}</li>\n",
-                "                {% endfor %}\n",
-                "            </ul>\n",
-                "        </section>\n\n",
-                "        <section>\n",
-                "            <h2>\U0001f3c6 Top Repositories</h2>\n",
-                "            {% for repo in profile.top_repositories %}\n",
-                '            <div class="repo-card">\n',
-                "                <h4>{{ repo.name }}</h4>\n",
-                "                <p>{{ repo.description or 'No description' }}</p>\n",
-                '                <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.5rem;">\n',
-                "                    <span class=\"badge badge-primary\">{{ repo.language or 'N/A' }}</span>\n",
-                '                    <span class="badge badge-success">{{ repo.complexity.value }}</span>\n',
-                '                    <span class="badge badge-warning">{{ "%.2f"|format(repo.iot_score) }} ',
-                "IoT Score</span>\n",
-                '                    <span class="badge">{{ repo.stars }}⭐</span>\n',
-                "                </div>\n",
-                '                <p style="margin-top: 0.5rem; color: #666;">Topics: ',
-                "{{ repo.topics|join(', ') }}</p>\n",
-                "            </div>\n",
-                "            {% endfor %}\n",
-                "        </section>\n\n",
-                "        <section>\n",
-                "            <h2>\U0001f527 ESPHome Configurations</h2>\n",
-                "            {% for esphome in profile.esphome_analyses %}\n",
-                '            <div class="repo-card">\n',
-                "                <h4>{{ esphome.file_path }}</h4>\n",
-                "                <p>Devices: {{ esphome.devices|join(', ') }}</p>\n",
-                "                <p>Components: {{ esphome.components|length }} | Complexity: ",
-                '<span class="badge badge-success">{{ esphome.complexity.value }}</span></p>\n',
-                "                <p>Focus: {{ esphome.focus_areas|map(attribute='value')|join(', ') }}</p>\n",
-                "            </div>\n",
-                "            {% endfor %}\n",
-                "        </section>\n\n",
-                "        <section>\n",
-                "            <h2>\U0001f4e1 D-Bus Services</h2>\n",
-                "            {% for dbus in profile.dbus_analyses %}\n",
-                '            <div class="repo-card">\n',
-                "                <h4>{{ dbus.service_name }}</h4>\n",
-                "                <p>Interfaces: {{ dbus.interfaces|length }} | Methods: ",
-                "{{ dbus.interfaces|map(attribute='methods')|map('length')|sum }} | Signals: ",
-                "{{ dbus.interfaces|map(attribute='signals')|map('length')|sum }}</p>\n",
-                '                <p>Complexity: <span class="badge badge-success">{{ dbus.complexity.value }}',
-                "</span> | Focus: {{ dbus.focus_areas|map(attribute='value')|join(', ') }}</p>\n",
-                "            </div>\n",
-                "            {% endfor %}\n",
-                "        </section>\n",
-                "    </div>\n\n",
-                "    <script>\n",
-                "        // Focus Areas Radar Chart\n",
-                "        const focusData = [{\n",
-                "            type: 'scatterpolar',\n",
-                "            r: [{% for score in profile.focus_areas.values() %}{{ (score * 100)|round }}{% if not loop.last %}, {% endif %}{% endfor %}],\n",
-                "            theta: {{ profile.focus_areas.keys()|map(attribute='value')",
-                "|map('replace', '_', ' ')|map('title')|list|tojson }},\n",
-                "            fill: 'toself',\n",
-                "            name: 'Focus Areas',\n",
-                "            line: { color: '#667eea' }\n",
-                "        }];\n",
-                "        Plotly.newPlot('focus-chart', focusData, {\n",
-                "            polar: { radialaxis: { visible: true, range: [0, 100] } },\n",
-                "            showlegend: false,\n",
-                "            margin: { t: 20, b: 20, l: 20, r: 20 }\n",
-                "        });\n\n",
-                "        // Complexity Distribution Pie Chart\n",
-                "        const complexityLabels = {{ profile.complexity_distribution.keys()|map",
-                "(attribute='value')|map('capitalize')|list|tojson }};\n",
-                "        const complexityValues = [{{ profile.complexity_distribution.values()|join",
-                "(', ') }}];\n",
-                "        Plotly.newPlot('complexity-chart', [{\n",
-                "            values: complexityValues,\n",
-                "            labels: complexityLabels,\n",
-                "            type: 'pie',\n",
-                "            hole: 0.4,\n",
-                "            marker: { colors: ['#28a745', '#ffc107', '#fd7e14', '#dc3545'] }\n",
-                "        }], {\n",
-                "            showlegend: true,\n",
-                "            margin: { t: 20, b: 20, l: 20, r: 20 }\n",
-                "        });\n",
-                "    </script>\n",
-                "</body>\n",
-                "</html>\n",
-            ]
-        )
+        return PROFILE_HTML
 
     def render_markdown(self, profile: EngineeringProfile, output_path: Path) -> None:
         """Render profile to Markdown."""
@@ -376,10 +162,33 @@ class ProfileRenderer:
         content = template.render(profile=profile)
         output_path.write_text(content, encoding="utf-8")
 
-    def render_html(self, profile: EngineeringProfile, output_path: Path) -> None:
-        """Render profile to HTML with embedded charts."""
+    def render_html(
+        self,
+        profile: EngineeringProfile,
+        output_path: Path,
+        *,
+        page_kind: str = "overview",
+    ) -> None:
+        """Render portable HTML with inline charts and source evidence."""
+        if page_kind not in ("overview", "repositories", "evidence"):
+            raise ValueError("Unknown profile page kind")
         template = self.env.get_template("profile.html.j2")
-        content = template.render(profile=profile)
+        # The built-in script is static. Repository and model data retain Jinja
+        # escaping; CSP permits only the exact bundled enhancement script.
+        script_digest = b64encode(sha256(PROFILE_SCRIPT.encode("utf-8")).digest()).decode("ascii")
+        policy = (
+            "default-src 'none'; "
+            f"script-src 'sha256-{script_digest}'; "
+            "style-src 'unsafe-inline'; img-src 'self'; "
+            "connect-src 'self' https://api.github.com; "
+            "base-uri 'none'; object-src 'none'; form-action 'none'"
+        )
+        content = template.render(
+            profile=profile,
+            plotly_js=get_plotlyjs(),
+            page_kind=page_kind,
+            content_security_policy=policy,
+        )
         output_path.write_text(content, encoding="utf-8")
 
     def generate_charts(self, profile: EngineeringProfile, output_dir: Path) -> dict[str, Path]:
@@ -481,6 +290,10 @@ def generate_profile_outputs(
         html_path = output_dir / f"{profile.username}_profile.html"
         renderer.render_html(profile, html_path)
         results["html"] = html_path
+        for page_kind in ("repositories", "evidence"):
+            page_path = output_dir / f"{page_kind}.html"
+            renderer.render_html(profile, page_path, page_kind=page_kind)
+            results[page_kind] = page_path
 
     if "json" in formats:
         json_path = output_dir / f"{profile.username}_profile.json"
@@ -540,7 +353,6 @@ def _dbus_to_dict(d: DBusAnalysis) -> dict[str, Any]:
 
 def _profile_to_dict(profile: EngineeringProfile) -> dict[str, Any]:
     """Convert EngineeringProfile to dictionary for JSON serialization."""
-    from ..models import SkillAssessment
 
     def skill_to_dict(s: SkillAssessment) -> dict[str, Any]:
         return {
@@ -585,3 +397,183 @@ def _profile_to_dict(profile: EngineeringProfile) -> dict[str, Any]:
         "esphome_analyses": [_esphome_to_dict(e) for e in profile.esphome_analyses],
         "dbus_analyses": [_dbus_to_dict(d) for d in profile.dbus_analyses],
     }
+
+
+def profile_from_dict(value: dict[str, Any]) -> EngineeringProfile:
+    """Reconstruct the published schema without scanning or changing its metadata.
+
+    Unknown fields fail instead of being silently lost. Component configuration
+    is not part of the published schema and is reconstructed as an empty object.
+    """
+
+    def record(data: Any, fields: str, label: str) -> dict[str, Any]:
+        if not isinstance(data, dict) or set(data) != set(fields.split()):
+            raise ValueError(f"Unexpected or missing fields in {label}")
+        return cast(dict[str, Any], data)
+
+    def sequence(data: Any, label: str) -> list[Any]:
+        if not isinstance(data, list):
+            raise ValueError(f"Expected a list for {label}")
+        return data
+
+    def text(data: Any, label: str) -> str:
+        if not isinstance(data, str):
+            raise ValueError(f"Expected text for {label}")
+        return data
+
+    def optional_text(data: Any, label: str) -> str | None:
+        return None if data is None else text(data, label)
+
+    def texts(data: Any, label: str) -> list[str]:
+        return [text(item, label) for item in sequence(data, label)]
+
+    def integer(data: Any, label: str, minimum: int = 0) -> int:
+        if type(data) is not int or data < minimum:
+            raise ValueError(f"Expected an integer >= {minimum} for {label}")
+        return data
+
+    def score(data: Any, label: str) -> float:
+        if type(data) not in (int, float) or not isfinite(data) or not 0 <= data <= 1:
+            raise ValueError(f"Expected a finite score between 0 and 1 for {label}")
+        return cast(float, data)
+
+    def date(data: Any, label: str) -> datetime:
+        try:
+            return datetime.fromisoformat(text(data, label).replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError(f"Invalid ISO timestamp for {label}") from None
+
+    def areas(data: Any) -> list[FocusArea]:
+        return [FocusArea(item) for item in texts(data, "focus areas")]
+
+    def metadata(data: Any, label: str) -> dict[str, Any]:
+        if not isinstance(data, dict):
+            raise ValueError(f"Expected an object for {label}")
+        try:
+            json.dumps(data, allow_nan=False)
+        except (TypeError, ValueError):
+            raise ValueError(f"Expected finite JSON metadata for {label}") from None
+        return deepcopy(data)
+
+    def repository(data: Any) -> RepositoryMetrics:
+        item = record(
+            data,
+            "name full_name description stars forks language topics is_fork "
+            "created_at updated_at size_kb complexity focus_areas iot_score",
+            "repository",
+        )
+        if type(item["is_fork"]) is not bool:
+            raise ValueError("Expected a boolean for repository is_fork")
+        return RepositoryMetrics(
+            name=text(item["name"], "repository name"),
+            full_name=text(item["full_name"], "repository full_name"),
+            description=optional_text(item["description"], "repository description"),
+            stars=integer(item["stars"], "repository stars"),
+            forks=integer(item["forks"], "repository forks"),
+            language=optional_text(item["language"], "repository language"),
+            topics=texts(item["topics"], "repository topics"),
+            is_fork=item["is_fork"],
+            created_at=date(item["created_at"], "repository created_at"),
+            updated_at=date(item["updated_at"], "repository updated_at"),
+            size_kb=integer(item["size_kb"], "repository size"),
+            complexity=ComplexityLevel(item["complexity"]),
+            focus_areas=areas(item["focus_areas"]),
+            iot_score=score(item["iot_score"], "repository IoT score"),
+        )
+
+    def skill(data: Any) -> SkillAssessment:
+        item = record(data, "name category proficiency evidence confidence", "skill")
+        proficiency = integer(item["proficiency"], "skill proficiency", 1)
+        if proficiency > 10:
+            raise ValueError("Skill proficiency must not exceed 10")
+        return SkillAssessment(
+            name=text(item["name"], "skill name"),
+            category=text(item["category"], "skill category"),
+            proficiency=proficiency,
+            evidence=texts(item["evidence"], "skill evidence"),
+            confidence=score(item["confidence"], "skill confidence"),
+        )
+
+    def component(data: Any) -> ESPHomeComponent:
+        item = record(data, "type platform name integrations", "ESPHome component")
+        return ESPHomeComponent(
+            type=text(item["type"], "component type"),
+            platform=optional_text(item["platform"], "component platform"),
+            name=text(item["name"], "component name"),
+            config={},
+            integrations=texts(item["integrations"], "component integrations"),
+        )
+
+    def esphome(data: Any) -> ESPHomeAnalysis:
+        item = record(
+            data,
+            "file_path devices components custom_components external_libs complexity focus_areas",
+            "ESPHome analysis",
+        )
+        return ESPHomeAnalysis(
+            file_path=text(item["file_path"], "ESPHome path"),
+            devices=texts(item["devices"], "ESPHome devices"),
+            components=[component(x) for x in sequence(item["components"], "components")],
+            custom_components=texts(item["custom_components"], "custom components"),
+            external_libs=texts(item["external_libs"], "external libraries"),
+            complexity=ComplexityLevel(item["complexity"]),
+            focus_areas=areas(item["focus_areas"]),
+        )
+
+    def interface(data: Any) -> DBusInterface:
+        item = record(data, "name path methods signals properties", "D-Bus interface")
+        return DBusInterface(
+            name=text(item["name"], "D-Bus interface name"),
+            path=text(item["path"], "D-Bus interface path"),
+            methods=[metadata(x, "methods") for x in sequence(item["methods"], "methods")],
+            signals=[metadata(x, "signals") for x in sequence(item["signals"], "signals")],
+            properties=[
+                metadata(x, "properties") for x in sequence(item["properties"], "properties")
+            ],
+        )
+
+    def dbus(data: Any) -> DBusAnalysis:
+        item = record(
+            data, "service_name interfaces object_paths complexity focus_areas", "D-Bus analysis"
+        )
+        return DBusAnalysis(
+            service_name=text(item["service_name"], "D-Bus service name"),
+            interfaces=[interface(x) for x in sequence(item["interfaces"], "interfaces")],
+            object_paths=texts(item["object_paths"], "D-Bus object paths"),
+            complexity=ComplexityLevel(item["complexity"]),
+            focus_areas=areas(item["focus_areas"]),
+        )
+
+    data = record(
+        value,
+        "username generated_at total_repos_analyzed iot_repos_count skills focus_areas "
+        "complexity_distribution top_repositories narrative_summary key_strengths growth_areas "
+        "github_stats esphome_analyses dbus_analyses",
+        "profile",
+    )
+    return EngineeringProfile(
+        username=text(data["username"], "username"),
+        generated_at=date(data["generated_at"], "generated_at"),
+        total_repos_analyzed=integer(data["total_repos_analyzed"], "repository count"),
+        iot_repos_count=integer(data["iot_repos_count"], "IoT repository count"),
+        skills=[skill(x) for x in sequence(data["skills"], "skills")],
+        focus_areas={
+            FocusArea(k): score(v, "focus score")
+            for k, v in metadata(data["focus_areas"], "focus areas").items()
+        },
+        complexity_distribution={
+            ComplexityLevel(k): integer(v, "complexity count")
+            for k, v in metadata(data["complexity_distribution"], "complexity distribution").items()
+        },
+        top_repositories=[
+            repository(x) for x in sequence(data["top_repositories"], "repositories")
+        ],
+        narrative_summary=text(data["narrative_summary"], "narrative summary"),
+        key_strengths=texts(data["key_strengths"], "key strengths"),
+        growth_areas=texts(data["growth_areas"], "growth areas"),
+        github_stats=metadata(data["github_stats"], "GitHub metadata"),
+        esphome_analyses=[
+            esphome(x) for x in sequence(data["esphome_analyses"], "ESPHome analyses")
+        ],
+        dbus_analyses=[dbus(x) for x in sequence(data["dbus_analyses"], "D-Bus analyses")],
+    )
