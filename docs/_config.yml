@@ -1,0 +1,10 @@
+# GitHub Pages builds this directory with Jekyll 3.10, which runs Liquid over
+# every page. rc-fuzzing.md is a verbatim venus-os-ci-toolkit operator doc whose
+# fenced example carries a literal GitHub Actions expression, so Liquid aborts
+# the whole site build on it. Escaping it here would diverge from the pinned
+# toolkit revision and fail the vendored drift check, so the page stays out of
+# the site until the toolkit doc escapes the example. The theme is pinned so the
+# remaining pages render exactly as they did before this file existed.
+theme: jekyll-theme-primer
+exclude:
+  - rc-fuzzing.md
