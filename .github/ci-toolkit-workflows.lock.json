@@ -8,7 +8,7 @@
     },
     ".github/workflows/ci.yml": {
       "browsers": "victron-venus/venus-os-ci-toolkit/.github/workflows/typescript-ci.yml@77d823a3eda35079a04e906048456cbac68c8417",
-      "ci": "victron-venus/venus-os-ci-toolkit/.github/workflows/typescript-ci.yml@77d823a3eda35079a04e906048456cbac68c8417"
+      "ci": "victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@77d823a3eda35079a04e906048456cbac68c8417"
     },
     ".github/workflows/coderabbit-autofix.yml": {
       "request-autofix": "victron-venus/venus-os-ci-toolkit/.github/workflows/coderabbit-autofix-reusable.yml@77d823a3eda35079a04e906048456cbac68c8417"
