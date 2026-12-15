@@ -4,7 +4,7 @@ permissions:
 jobs:
   browsers:
     name: Profile browser acceptance
-    uses: ./.github/workflows/toolkit-typescript-ci-2cdf603f9933740252f038af4218c2a2547aa6a3.yml                         # main
+    uses: ./.github/workflows/toolkit-typescript-ci-5655641cc09833b5233ecf83b814490bc2e5f861.yml                                                                         # main
     permissions:
       contents: read
       actions: read
@@ -17,7 +17,7 @@ jobs:
       browser-evidence-prefix: profile-experience
   ci:
     name: CI
-    uses: ./.github/workflows/toolkit-runner-ladder-2cdf603f9933740252f038af4218c2a2547aa6a3.yml
+    uses: ./.github/workflows/toolkit-runner-ladder-5655641cc09833b5233ecf83b814490bc2e5f861.yml
     permissions:
       contents: read
       actions: write
