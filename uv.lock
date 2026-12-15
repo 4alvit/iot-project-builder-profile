@@ -954,7 +954,7 @@ wheels = [
 
 [[package]]
 name = "iot-profile-builder"
-version = "0.1.10"
+version = "0.0.0+state"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
