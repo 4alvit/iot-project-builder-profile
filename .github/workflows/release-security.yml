@@ -13,7 +13,7 @@ permissions:
 jobs:
   security:
     name: security
-    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@8a845706d8698e46fc3edc67cd7b8b2ce30f54de
+    uses: ./.github/workflows/toolkit-runner-ladder-5655641cc09833b5233ecf83b814490bc2e5f861.yml
     permissions:
       contents: read
       actions: write
