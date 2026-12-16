@@ -5,8 +5,8 @@ description = "IoT Developer Profile Generator from GitHub Activity"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "cryptography==51.0.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-    "PyGithub==2.10.0",
+    "cryptography==51.0.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "PyGithub==2.11.0",
     "pyyaml>=6.0",
     "jinja2>=3.1",
     "markdown>=3.6",
@@ -14,7 +14,7 @@ dependencies = [
     "plotly>=5.18",
     "httpx>=0.26",
     "requests==2.34.2",
-    "urllib3==2.8.0",
+    "urllib3==2.8.1",
     "pydantic>=2.6",
     "rich>=13.7",
     "anthropic>=0.25",
