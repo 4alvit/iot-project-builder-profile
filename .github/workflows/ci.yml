@@ -4,7 +4,7 @@ permissions:
 jobs:
   browsers:
     name: Profile browser acceptance
-    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/typescript-ci.yml@6340be591c49134cf3dbf4d00959ef54c6edb6eb                                                                                                 # main
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/typescript-ci.yml@83e3e723ee230c485d745bda3e75fcbd4d3eb8aa                                                                                                 # main
     permissions:
       contents: read
       actions: read
@@ -17,7 +17,7 @@ jobs:
       browser-evidence-prefix: profile-experience
   ci:
     name: CI
-    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@6340be591c49134cf3dbf4d00959ef54c6edb6eb
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@83e3e723ee230c485d745bda3e75fcbd4d3eb8aa
     permissions:
       contents: read
       actions: write
