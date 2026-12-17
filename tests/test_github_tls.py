@@ -183,10 +183,10 @@ def test_weak_proxy_receives_no_connect_or_credentials(
 
 
 def test_unknown_pygithub_version_refused_before_mutation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("iot_profile_builder.github_tls.version", lambda _: "2.11.0")
+    monkeypatch.setattr("iot_profile_builder.github_tls.version", lambda _: "2.12.0")
     with Github() as client:
         before = vars(vars(client)["_Github__requester"]).copy()
-        with pytest.raises(RuntimeError, match="2.10.0"):
+        with pytest.raises(RuntimeError, match="2.11.0"):
             enforce_github_tls(client)
         assert vars(vars(client)["_Github__requester"]) == before
 
