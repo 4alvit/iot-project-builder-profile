@@ -93,13 +93,13 @@ class _GitHubConnection(HTTPSRequestsConnectionClass):
 
 
 def enforce_github_tls(client: Github) -> Github:
-    """Configure a fresh, owned PyGithub 2.10.0 client before its first request.
+    """Configure a fresh, owned PyGithub 2.11.0 client before its first request.
 
     PyGithub has no per-instance public adapter option. Pin and validate the
     private layout rather than changing Requester's global connection classes.
     """
-    if version("PyGithub") != "2.10.0":
-        raise RuntimeError("GitHub TLS integration requires PyGithub 2.10.0")
+    if version("PyGithub") != "2.11.0":
+        raise RuntimeError("GitHub TLS integration requires PyGithub 2.11.0")
     requester = getattr(client, "_Github__requester", None)
     if not isinstance(requester, Requester):
         raise RuntimeError("Unsupported GitHub requester")

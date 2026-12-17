@@ -25,7 +25,7 @@ not establish the strength of inbound TLS terminators or unrelated transports.
 
 The GitHub scanner configures only its freshly created PyGithub instance. Both
 the ordinary connection and PyGithub's allowed custom-URL HTTPS connections use
-the policy. PyGithub is pinned to 2.10.0: an unknown version, changed requester
+the policy. PyGithub is pinned to 2.11.0: an unknown version, changed requester
 layout, already-used connection or disabled verification fails before the first
 scanner request. Other GitHub instances and the global Requester class are not
 modified. The existing authorization, retry, pagination and allowed-URL checks
